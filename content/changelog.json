@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.5.0",
+    "date": "2026-12-22",
+    "title": "Complete Pokédex update",
+    "entries": [
+      { "category": "feature", "summary": "GMs can now set evolutions for their homebrew Pokémon: into or from any species, by level, item, Loyalty or trade, with an optional known Move or gender requirement." },
+      { "category": "improve", "summary": "Added more than 80 missing Pokémon and forms to the Pokédex, including Mr. Mime and many Legendaries." },
+      { "category": "improve", "summary": "Over 600 Pokémon now have their skills and abilities, such as Tracker, Glow and Levitate. Pokémon you already have get them automatically." },
+      { "category": "improve", "summary": "Filled in missing sizes, weights, diets, habitats and proficiencies across the Pokédex." },
+      { "category": "fix", "summary": "In campaigns with EXP turned off, Pokémon can now learn all the Moves they're offered." },
+      { "category": "fix", "summary": "Corrected Pokémon that had another species' data, such as Volbeat, Klawf and Slowking, and a few wrong stats." }
+    ]
+  },
+  {
     "version": "1.4.1",
     "date": "2026-11-22",
     "entries": [
