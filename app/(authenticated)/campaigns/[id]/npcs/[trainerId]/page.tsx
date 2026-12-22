@@ -235,7 +235,7 @@ export default async function NpcPage({
   // Pokemon list use.
   const evolutionEligibleIds = await computeLevelEligibleEvolutionSet(
     supabase,
-    team.map((p) => ({ pokemonId: p.id, pokedexId: p.pokedex_id, level: p.level })),
+    team.map((p) => ({ pokemonId: p.id, pokedexId: p.pokedex_id, level: p.level, campaignId: trainer.campaign_id })),
   )
 
   const trainerMovesSnapshot = await loadTrainerMoves(supabase, id, trainer.campaign_id, isOwner || isGM)

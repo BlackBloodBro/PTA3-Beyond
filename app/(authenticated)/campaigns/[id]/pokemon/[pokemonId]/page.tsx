@@ -326,10 +326,10 @@ export default async function CampaignPokemonPage({
 
   // [[Add Evolution functionality]]: every outgoing evolution edge from this species, every other
   // species in its chain (for the GM-override picker), whether this Pokemon is at max Loyalty, and
-  // (only if it has a Trainer to hold items) that Trainer's Evolution Stone inventory.
+  // (only if it has a Trainer to hold items) that Trainer's Evolution item inventory.
   const [evolutionTargets, chainMembers, isMaxLoyaltyPokemon, bagStoneItems] = await Promise.all([
-    loadEvolutionTargets(supabase, pokemon.pokedex_id),
-    loadEvolutionChainMembers(supabase, species.evolution_chain_id, pokemon.pokedex_id),
+    loadEvolutionTargets(supabase, pokemon.pokedex_id, { campaignId, gender: pokemon.gender }),
+    loadEvolutionChainMembers(supabase, pokemon.pokedex_id, campaignId),
     isMaxLoyalty(supabase, pokemon.loyalty_points, campaignId),
     trainerId ? loadEvolutionStoneBagItems(supabase, trainerId) : Promise.resolve([]),
   ])

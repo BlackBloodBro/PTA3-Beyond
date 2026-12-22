@@ -181,8 +181,9 @@ export async function attemptBreedingCheck(
   const mother = a.gender === 'female' ? a : b
   const father = a.gender === 'female' ? b : a
   const hasUnexpectedHatch = await trainerHasBaseClassFeature(supabase, initiatingTrainerId, 'Unexpected Hatch')
-  const chosenParentPokedexId = hasUnexpectedHatch && coinFlipHeads ? father.pokedexId : mother.pokedexId
-  const eggPokedexId = await resolveBaseSpeciesId(supabase, chosenParentPokedexId)
+  const chosenParent = hasUnexpectedHatch && coinFlipHeads ? father : mother
+  const chosenParentPokedexId = chosenParent.pokedexId
+  const eggPokedexId = await resolveBaseSpeciesId(supabase, chosenParentPokedexId, chosenParent.campaignId)
 
   // Nature: randomly one of the two parents' own natures -- not stated as a player-rolled mechanic
   // (unlike the main check and Unexpected Hatch's own explicit coin flip), so resolved server-side.

@@ -1914,7 +1914,7 @@ export function PassivesSection() {
 // belong on this always-conditional button.
 export function EvolveButton() {
   const router = useRouter()
-  const { pokemonId, isOwner, isGM, level, isMaxLoyaltyPokemon, evolutionTargets, bagStoneItems } = usePokemonState()
+  const { pokemonId, isOwner, isGM, level, isMaxLoyaltyPokemon, evolutionTargets, bagStoneItems, knownMoves } = usePokemonState()
 
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState<{ toPokedexId: number; toName: string; trainersItemId: string | null; removedPassiveNames: string[] } | null>(
@@ -1934,8 +1934,11 @@ export function EvolveButton() {
   }, [open])
 
   const canAct = isOwner || isGM
+  // [[Feature - Let a GM set Evolutions for Homebrew Pokemon]]: Trade evolutions, like 'other', have no automatic
+  // trigger here -- the GM override covers them. An edge's extra requirement (gender, or knowing a Move) must be met too.
   const readyTargets = evolutionTargets
-    .filter((t) => t.triggerType !== 'other')
+    .filter((t) => t.triggerType === 'level' || t.triggerType === 'loyalty' || t.triggerType === 'item')
+    .filter((t) => t.requiredGenderMet && (t.requiredMoveId === null || knownMoves.some((km) => km.move_id === t.requiredMoveId)))
     .map((t) => {
       if (t.triggerType === 'level') {
         return { toPokedexId: t.toPokedexId, label: t.toName, trainersItemId: null as string | null, ready: t.levelRequirement !== null && level >= t.levelRequirement }
