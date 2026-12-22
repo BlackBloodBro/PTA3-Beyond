@@ -43,9 +43,10 @@ create policy "Campaign GM and players view their campaign's evolutions" on evol
 -- Miltank as one family to everybody (and could change what a Tauros parent hatches). The app works out a family as the
 -- global chain plus the Pokemon's own Campaign's edges instead (loadFamilyIds in lib/pta3/evolution.ts).
 
--- 3. Item evolutions accept any item -- global or the Campaign's own -- tagged into this category, which now holds
---    more than literal stones (per the user).
-update item_categories set name = 'Evolution items' where name = 'Evolution Stones' and campaign_id is null;
+-- 3. Item evolutions accept any item -- global or the Campaign's own -- tagged into the "Evolution Stones" category, which
+--    now holds more than literal stones, so it is to be renamed to "Evolution items" (per the user). The rename itself is
+--    left to the NEXT release: the version live before this one looks the category up by its old name and can keep running
+--    for up to a day after this migration. Until then the code and the function below accept both names.
 
 -- 4. Writes. SECURITY DEFINER functions, so every rule is checked in one place: the caller GMs this Campaign, at least one
 --    end is this Campaign's own Homebrew species and the other is global or also this Campaign's, the item is an
@@ -106,9 +107,9 @@ begin
       join item_categories c on c.id = iic.item_category_id
       where i.id = p_item_id
         and (i.campaign_id is null or i.campaign_id = p_campaign_id)
-        and c.name = 'Evolution items' and c.campaign_id is null
+        and c.name in ('Evolution Stones', 'Evolution items') and c.campaign_id is null
     ) then
-      raise exception 'An Item evolution needs an item from the Evolution items category';
+      raise exception 'An Item evolution needs an evolution item';
     end if;
   else
     p_item_id := null;

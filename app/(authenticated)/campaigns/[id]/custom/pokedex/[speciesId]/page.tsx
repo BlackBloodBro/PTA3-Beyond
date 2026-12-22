@@ -7,6 +7,7 @@ import { SpeciesStatBlockFields } from '../SpeciesStatBlockFields'
 import { SpeciesRelationsEditor } from './SpeciesRelationsEditor'
 import { SpeciesEvolutionsEditor, type EvolutionEdge } from './SpeciesEvolutionsEditor'
 import { fetchAllPages } from '@/lib/supabase/fetchAllPages'
+import { EVOLUTION_ITEM_CATEGORY_NAMES } from '@/lib/pta3/evolution'
 
 export default async function EditCustomSpeciesPage({
   params,
@@ -87,7 +88,7 @@ export default async function EditCustomSpeciesPage({
 
   // [[Feature - Let a GM set Evolutions for Homebrew Pokemon]]: this species' evolution edges (only this Campaign's --
   // a global edge never involves a Homebrew species), the species it can evolve from / into (global or this
-  // Campaign's own; the Pokedex is over 1000 rows, hence the paging), and the items in the "Evolution items" category.
+  // Campaign's own; the Pokedex is over 1000 rows, hence the paging), and the items in the evolution item category.
   const campaignScope = `campaign_id.is.null,campaign_id.eq.${id}`
   const [{ data: edgeRows }, { data: speciesOptionRows }, { data: evolutionItemRows }] = await Promise.all([
     supabase
@@ -103,7 +104,7 @@ export default async function EditCustomSpeciesPage({
       .from('items')
       .select('id, name, items_item_categories!inner(item_categories!inner(name, campaign_id))')
       .or(campaignScope)
-      .eq('items_item_categories.item_categories.name', 'Evolution items')
+      .in('items_item_categories.item_categories.name', [...EVOLUTION_ITEM_CATEGORY_NAMES])
       .is('items_item_categories.item_categories.campaign_id', null)
       .order('name'),
   ])

@@ -219,7 +219,7 @@ export function SpeciesEvolutionsEditor({
         )}
         {triggerType === 'item' &&
           (evolutionItems.length === 0 ? (
-            <p className="text-xs text-muted">No items are in the Evolution items category yet.</p>
+            <p className="text-xs text-muted">There are no evolution items yet.</p>
           ) : (
             <select value={itemId} onChange={(e) => setItemId(e.target.value)} className="bg-surface-subtle rounded border px-2 py-1">
               <option value="">Pick an evolution item…</option>

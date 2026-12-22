@@ -202,7 +202,12 @@ async function resolveGlobalBaseSpeciesId(supabase: SupabaseClient, pokedexId: n
   return memberIds.find((id) => !hasIncoming.has(id)) ?? pokedexId
 }
 
-// This Trainer's Bag rows for any item in the "Evolution items" category (renamed from "Evolution Stones" by
+// The item category holding evolution items. It is being renamed from "Evolution Stones" to "Evolution items" over two
+// releases (the version live before a release keeps running for a while on the new schema): 1.5.0 accepts both names,
+// the release after it renames the row, and then the old name can go.
+export const EVOLUTION_ITEM_CATEGORY_NAMES = ['Evolution Stones', 'Evolution items'] as const
+
+// This Trainer's Bag rows for any item in the evolution item category (see above; widened from plain stones by
 // [[Feature - Let a GM set Evolutions for Homebrew Pokemon]], since a GM's own Homebrew items can be tagged into it
 // too) -- lets the Pokemon page show "Evolve using {item}" only for items the Trainer actually has, and gives the client
 // the real trainers_items row id evolvePokemon needs to consume one.
@@ -211,7 +216,7 @@ export async function loadEvolutionStoneBagItems(supabase: SupabaseClient, train
     .from('trainers_items')
     .select('id, item_id, quantity, items!inner(name, items_item_categories!inner(item_categories!inner(name)))')
     .eq('trainer_id', trainerId)
-    .eq('items.items_item_categories.item_categories.name', 'Evolution items')
+    .in('items.items_item_categories.item_categories.name', [...EVOLUTION_ITEM_CATEGORY_NAMES])
 
   // Cast reflects the real runtime shape (items comes back as a single object, not the array TS
   // infers) -- same reverse-embed quirk documented throughout this codebase.
