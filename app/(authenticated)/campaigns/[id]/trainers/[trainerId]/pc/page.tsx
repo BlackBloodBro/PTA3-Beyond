@@ -105,7 +105,7 @@ export default async function CampaignTrainerPcPage({ params }: { params: Promis
   // check in memory" shape as computePokemonLevelsBulk above.
   const evolutionEligibleIds = await computeLevelEligibleEvolutionSet(
     supabase,
-    rows.map((tp) => ({ pokemonId: tp.pokemon!.id, pokedexId: tp.pokemon!.pokedex_id, level: levelsByPokemonId.get(tp.pokemon!.id)?.level ?? 1 })),
+    rows.map((tp) => ({ pokemonId: tp.pokemon!.id, pokedexId: tp.pokemon!.pokedex_id, level: levelsByPokemonId.get(tp.pokemon!.id)?.level ?? 1, campaignId: trainer.campaign_id })),
   )
 
   const allPokemon: PcPokemon[] = rows.map((tp) => {

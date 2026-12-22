@@ -12,7 +12,7 @@ import { EV_STAT_COLUMNS, MAX_EV_PER_STAT, loadCampaignEvDisabled, computePokemo
 import { resolveWildPokemonAuthority } from '@/lib/pta3/pokemonAuthority'
 import { findNextOpenSlot } from '@/lib/pta3/pokemonTeam'
 import { pokemonHref } from '@/lib/pta3/pokemonPaths'
-import { previewPassiveLoss, shiftSizeOrWeightOverride, isMaxLoyalty } from '@/lib/pta3/evolution'
+import { previewPassiveLoss, shiftSizeOrWeightOverride, isMaxLoyalty, loadFamilyIds } from '@/lib/pta3/evolution'
 import { setOriginalTrainerIfUnset } from '@/lib/pta3/pokemonOrigin'
 import { loadExcludedPokedexIds } from '@/lib/pta3/pokedexExclusions'
 import { loadLoyaltyTiers, loadCampaignLpDisabled } from '@/lib/pta3/loyaltySettings'
@@ -1935,7 +1935,7 @@ export async function previewEvolution(pokemonId: string, toPokedexId: number): 
 // delete-at-zero shape as discardItem. Without it, the target must be reachable via a currently-
 // satisfied 'level' or 'loyalty' edge (checked against the Pokemon's own computed level/loyalty) -- if
 // neither applies, this is only reachable via GM override (isGM required, target must be in the same
-// evolution_chain_id as the Pokemon's current species).
+// evolution family as the Pokemon's current species -- see loadFamilyIds).
 export async function evolvePokemon(
   pokemonId: string,
   toPokedexId: number,
@@ -1953,9 +1953,9 @@ export async function evolvePokemon(
   const { data: pokemon } = await supabase
     .from('pokemon')
     .select(
-      `current_exp, is_shiny, loyalty_points, pokedex_id, size_id, weight_id, created_by_user_id, campaign_id,
+      `current_exp, is_shiny, loyalty_points, pokedex_id, size_id, weight_id, created_by_user_id, campaign_id, gender,
        campaign:campaign_id(gm_user_id),
-       pokedex(evolution_chain_id, growth_rate_id, size_id, weight_id),
+       pokedex(growth_rate_id, size_id, weight_id),
        trainers_pokemon(trainer_id, obtain_method_id, trainers(user_id, campaign_id, campaigns(gm_user_id)))`,
     )
     .eq('id', pokemonId)
@@ -1972,7 +1972,7 @@ export async function evolvePokemon(
     trainers: { user_id: string; campaign_id: string | null; campaigns: { gm_user_id: string } | null } | null
   } | null
   const campaign = pokemon.campaign as unknown as { gm_user_id: string } | null
-  const fromSpecies = pokemon.pokedex as unknown as { evolution_chain_id: number | null; growth_rate_id: number | null; size_id: number | null; weight_id: number | null } | null
+  const fromSpecies = pokemon.pokedex as unknown as { growth_rate_id: number | null; size_id: number | null; weight_id: number | null } | null
 
   const poolAuthority = resolveWildPokemonAuthority(
     { campaignId: pokemon.campaign_id, campaignGmUserId: campaign?.gm_user_id ?? null, createdByUserId: pokemon.created_by_user_id },
@@ -1995,11 +1995,30 @@ export async function evolvePokemon(
 
   const { data: toSpecies } = await supabase
     .from('pokedex')
-    .select('id, size_id, weight_id, evolution_chain_id')
+    .select('id, size_id, weight_id')
     .eq('id', toPokedexId)
     .maybeSingle()
   if (!toSpecies) {
     return { error: 'Target species not found' }
+  }
+
+  // [[Feature - Let a GM set Evolutions for Homebrew Pokemon]]: an edge can carry one extra requirement on top of its
+  // method -- the Pokemon knows a given Move, or has a given gender. True when at least one of the candidate edges'
+  // requirements is met (or it has none).
+  async function anyRequirementMet(edges: { required_move_id: number | null; required_gender: string | null }[]): Promise<boolean> {
+    let knownMoveIds: Set<number> | null = null
+    for (const edge of edges) {
+      if (edge.required_gender !== null && edge.required_gender !== pokemon!.gender) continue
+      if (edge.required_move_id !== null) {
+        if (!knownMoveIds) {
+          const { data: known } = await supabase.from('pokemon_moves').select('move_id').eq('pokemon_id', pokemonId)
+          knownMoveIds = new Set((known ?? []).map((k) => k.move_id))
+        }
+        if (!knownMoveIds.has(edge.required_move_id)) continue
+      }
+      return true
+    }
+    return false
   }
 
   if (trainersItemId) {
@@ -2015,16 +2034,19 @@ export async function evolvePokemon(
     if (!item) {
       return { error: 'Item not found in this Bag' }
     }
-    const { data: edge } = await supabase
+    const { data: itemEdges } = await supabase
       .from('evolution_triggers')
-      .select('id')
+      .select('required_move_id, required_gender')
       .eq('from_pokedex_id', pokemon.pokedex_id)
       .eq('to_pokedex_id', toPokedexId)
       .eq('trigger_type', 'item')
       .eq('item_id', item.item_id)
-      .maybeSingle()
-    if (!edge) {
+      .or(effectiveCampaignId ? `campaign_id.is.null,campaign_id.eq.${effectiveCampaignId}` : 'campaign_id.is.null')
+    if (!itemEdges || itemEdges.length === 0) {
       return { error: 'That item does not trigger this evolution' }
+    }
+    if (!(await anyRequirementMet(itemEdges))) {
+      return { error: 'This Pokemon does not meet that evolution\'s requirement yet' }
     }
 
     const remaining = item.quantity - 1
@@ -2045,16 +2067,19 @@ export async function evolvePokemon(
       campaignId: effectiveCampaignId,
     })
 
-    const { data: edges } = await supabase
+    const { data: edgesRaw } = await supabase
       .from('evolution_triggers')
-      .select('trigger_type, level_requirement')
+      .select('trigger_type, level_requirement, required_move_id, required_gender')
       .eq('from_pokedex_id', pokemon.pokedex_id)
       .eq('to_pokedex_id', toPokedexId)
       .in('trigger_type', ['level', 'loyalty'])
+      .or(effectiveCampaignId ? `campaign_id.is.null,campaign_id.eq.${effectiveCampaignId}` : 'campaign_id.is.null')
+    const levelEdges = (edgesRaw ?? []).filter((e) => e.trigger_type === 'level' && e.level_requirement !== null && level >= e.level_requirement)
+    const loyaltyEdges = (edgesRaw ?? []).filter((e) => e.trigger_type === 'loyalty')
 
-    const levelSatisfied = (edges ?? []).some((e) => e.trigger_type === 'level' && e.level_requirement !== null && level >= e.level_requirement)
+    const levelSatisfied = levelEdges.length > 0 && (await anyRequirementMet(levelEdges))
     const loyaltySatisfied =
-      (edges ?? []).some((e) => e.trigger_type === 'loyalty') && (await isMaxLoyalty(supabase, pokemon.loyalty_points, effectiveCampaignId))
+      loyaltyEdges.length > 0 && (await anyRequirementMet(loyaltyEdges)) && (await isMaxLoyalty(supabase, pokemon.loyalty_points, effectiveCampaignId))
 
     if (!levelSatisfied && !loyaltySatisfied) {
       // Not a currently-satisfied automatic edge -- only a GM override can do this (skip-ahead,
@@ -2062,7 +2087,7 @@ export async function evolvePokemon(
       if (!isGM) {
         return { error: 'This Pokemon is not eligible to evolve into that species yet' }
       }
-      if (fromSpecies?.evolution_chain_id === null || fromSpecies?.evolution_chain_id !== toSpecies.evolution_chain_id) {
+      if (!(await loadFamilyIds(supabase, pokemon.pokedex_id, effectiveCampaignId)).has(toPokedexId)) {
         return { error: 'That species is not part of this Pokemon\'s evolution chain' }
       }
     }

@@ -169,7 +169,7 @@ export default async function PokemonListPage({
   // check in memory" shape as computePokemonLevelsBulk above.
   const evolutionEligibleIds = await computeLevelEligibleEvolutionSet(
     supabase,
-    allMyPokemon.map((p) => ({ pokemonId: p.id, pokedexId: p.pokedexId, level: levelsByPokemonId.get(p.id)?.level ?? 1 })),
+    allMyPokemon.map((p) => ({ pokemonId: p.id, pokedexId: p.pokedexId, level: levelsByPokemonId.get(p.id)?.level ?? 1, campaignId: p.trainerCampaignId ?? p.campaignId })),
   )
 
   const pokemonRows: PokemonListRow[] = allMyPokemon.map((p) => {

@@ -292,3 +292,50 @@ export async function removeSpeciesPassive(campaignId: string, pokedexId: number
   if (error) return { error: error.message }
   return { success: true }
 }
+
+// [[Feature - Let a GM set Evolutions for Homebrew Pokemon]]: one evolution edge into or out of this Homebrew species.
+// The database function does every check (GM of this Campaign, one end is this Campaign's own species, the other
+// global or also this Campaign's, item in the "Evolution items" category, at most one extra requirement) and keeps
+// both species in one evolution chain -- so this only passes the fields through.
+export type NewSpeciesEvolution = {
+  fromPokedexId: number
+  toPokedexId: number
+  triggerType: 'level' | 'loyalty' | 'item' | 'trade'
+  levelRequirement: number | null
+  itemId: number | null
+  requiredMoveId: number | null
+  requiredGender: 'male' | 'female' | 'genderless' | null
+}
+
+export async function addSpeciesEvolution(campaignId: string, evolution: NewSpeciesEvolution): Promise<{ error: string } | { id: number }> {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return { error: 'Not signed in' }
+
+  const { data, error } = await supabase.rpc('gm_add_evolution', {
+    p_campaign_id: campaignId,
+    p_from_pokedex_id: evolution.fromPokedexId,
+    p_to_pokedex_id: evolution.toPokedexId,
+    p_trigger_type: evolution.triggerType,
+    p_level_requirement: evolution.levelRequirement,
+    p_item_id: evolution.itemId,
+    p_required_move_id: evolution.requiredMoveId,
+    p_required_gender: evolution.requiredGender,
+  })
+  if (error) return { error: error.message }
+  return { id: data as number }
+}
+
+export async function removeSpeciesEvolution(triggerId: number): Promise<{ error: string } | { success: true }> {
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) return { error: 'Not signed in' }
+
+  const { error } = await supabase.rpc('gm_remove_evolution', { p_trigger_id: triggerId })
+  if (error) return { error: error.message }
+  return { success: true }
+}

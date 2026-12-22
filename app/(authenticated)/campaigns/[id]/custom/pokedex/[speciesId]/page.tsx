@@ -5,6 +5,8 @@ import { ConfirmButton } from '@/components/ConfirmButton'
 import { updateCustomSpecies, deleteCustomSpecies } from '../actions'
 import { SpeciesStatBlockFields } from '../SpeciesStatBlockFields'
 import { SpeciesRelationsEditor } from './SpeciesRelationsEditor'
+import { SpeciesEvolutionsEditor, type EvolutionEdge } from './SpeciesEvolutionsEditor'
+import { fetchAllPages } from '@/lib/supabase/fetchAllPages'
 
 export default async function EditCustomSpeciesPage({
   params,
@@ -83,6 +85,55 @@ export default async function EditCustomSpeciesPage({
 
   const species = speciesRaw
 
+  // [[Feature - Let a GM set Evolutions for Homebrew Pokemon]]: this species' evolution edges (only this Campaign's --
+  // a global edge never involves a Homebrew species), the species it can evolve from / into (global or this
+  // Campaign's own; the Pokedex is over 1000 rows, hence the paging), and the items in the "Evolution items" category.
+  const campaignScope = `campaign_id.is.null,campaign_id.eq.${id}`
+  const [{ data: edgeRows }, { data: speciesOptionRows }, { data: evolutionItemRows }] = await Promise.all([
+    supabase
+      .from('evolution_triggers')
+      .select(
+        'id, from_pokedex_id, to_pokedex_id, trigger_type, level_requirement, required_gender, from:pokedex!evolution_triggers_from_pokedex_id_fkey(name), to:pokedex!evolution_triggers_to_pokedex_id_fkey(name), items(name), required_move:moves(name)',
+      )
+      .eq('campaign_id', id)
+      .or(`from_pokedex_id.eq.${speciesId},to_pokedex_id.eq.${speciesId}`)
+      .order('id'),
+    fetchAllPages((from, to) => supabase.from('pokedex').select('id, name').or(campaignScope).neq('id', speciesId).order('name').order('id').range(from, to)),
+    supabase
+      .from('items')
+      .select('id, name, items_item_categories!inner(item_categories!inner(name, campaign_id))')
+      .or(campaignScope)
+      .eq('items_item_categories.item_categories.name', 'Evolution items')
+      .is('items_item_categories.item_categories.campaign_id', null)
+      .order('name'),
+  ])
+  // Cast reflects the real runtime shape (the embeds come back as single objects, not the arrays TS infers).
+  const evolutionEdges: EvolutionEdge[] = (
+    (edgeRows ?? []) as unknown as {
+      id: number
+      from_pokedex_id: number
+      to_pokedex_id: number
+      trigger_type: EvolutionEdge['triggerType']
+      level_requirement: number | null
+      required_gender: EvolutionEdge['requiredGender']
+      from: { name: string } | null
+      to: { name: string } | null
+      items: { name: string } | null
+      required_move: { name: string } | null
+    }[]
+  ).map((e) => ({
+    id: e.id,
+    fromPokedexId: e.from_pokedex_id,
+    fromName: e.from?.name ?? '?',
+    toPokedexId: e.to_pokedex_id,
+    toName: e.to?.name ?? '?',
+    triggerType: e.trigger_type,
+    levelRequirement: e.level_requirement,
+    itemName: e.items?.name ?? null,
+    requiredMoveName: e.required_move?.name ?? null,
+    requiredGender: e.required_gender,
+  }))
+
   return (
     <main className="flex min-h-screen flex-col items-center gap-6 p-24">
       <div className="w-full max-w-sm">
@@ -152,6 +203,17 @@ export default async function EditCustomSpeciesPage({
         initialPassives={
           (passiveRows ?? []) as unknown as { level_learned: number | null; passive: { id: number; name: string; passive_type: string; category: string | null } }[]
         }
+      />
+
+      {/* Saves itself per change, like the Moves / Passives above -- not part of the form the Save button submits. */}
+      <SpeciesEvolutionsEditor
+        campaignId={id}
+        pokedexId={speciesId}
+        speciesName={species.name}
+        speciesOptions={speciesOptionRows}
+        evolutionItems={(evolutionItemRows ?? []).map((i) => ({ id: i.id, name: i.name }))}
+        moves={(allMoves ?? []).map((m) => ({ id: m.id, name: m.name }))}
+        initialEdges={evolutionEdges}
       />
 
       <button type="submit" form="species-edit-form" className="w-full max-w-sm rounded bg-accent px-4 py-2 text-accent-foreground">
