@@ -1255,16 +1255,22 @@ export async function learnMove(
     return { error: 'That move is already known' }
   }
 
-  const [{ data: eligible }, { data: grant }] = await Promise.all([
-    supabase.from('pokedex_moves').select('level_learned, moves(frequency)').eq('pokedex_id', pokemon.pokedex_id).eq('move_id', moveId).maybeSingle(),
+  const [{ data: eligible }, { data: grant }, expDisabled] = await Promise.all([
+    supabase.from('pokedex_moves').select('level_learned, learnable_without_exp, moves(frequency)').eq('pokedex_id', pokemon.pokedex_id).eq('move_id', moveId).maybeSingle(),
     // [[Let a GM force-teach any Move]]: a grant skips both the level and Proficiency gates below
     // entirely, no partial bypass -- it doesn't touch the MAX_KNOWN_MOVES cap or the already-known
     // check above, those are structural limits, not eligibility rules.
     supabase.from('pokemon_move_grants').select('move_id').eq('pokemon_id', pokemonId).eq('move_id', moveId).maybeSingle(),
+    loadCampaignExpDisabled(supabase, effectiveCampaignId),
   ])
 
-  if (!grant) {
-    if (!eligible || (eligible.level_learned !== null && eligible.level_learned > level)) {
+  // [[Feature - Fully turn off EXP]]: with EXP (and therefore Level) off, the species' curated "learnable without EXP"
+  // Moves are learnable outright and other level-up Moves aren't -- must stay the same rule as MovesSection's
+  // learnableMoves, which decides what the page offers.
+  const curatedWithoutExp = expDisabled && eligible?.learnable_without_exp === true
+
+  if (!grant && !curatedWithoutExp) {
+    if (!eligible || (eligible.level_learned !== null && (expDisabled || eligible.level_learned > level))) {
       return { error: 'That move is not eligible to learn yet' }
     }
 
